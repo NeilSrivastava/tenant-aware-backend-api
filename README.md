@@ -1,220 +1,250 @@
-# Tenant-Aware Backend API
+---
 
-A **production-style, multi-tenant backend API** demonstrating **secure tenant isolation**, **JWT-based authentication**, and **PostgreSQL-backed data modeling**.  
+# Tenant-Aware Backend API (Node.js + PostgreSQL)
 
-This project focuses on **backend architecture and correctness**, not UI or platform scale.
+A **multi-tenant, production-style backend API** built with **Node.js, Express, PostgreSQL**, and **JWT authentication**.
+Designed to demonstrate **tenant isolation, transactional integrity, and clean backend architecture**.
+
+This project avoids UI complexity and focuses purely on **backend correctness, security, and structure**.
 
 ---
 
-## ✨ Key Features
+## 🚀 Features
 
-- 🔐 **Multi-tenant architecture** with strict tenant isolation
-- 🧾 **JWT authentication** with tenant context embedded in tokens
-- 🧠 **Middleware-driven security** (auth + tenant enforcement)
-- 🗄️ **PostgreSQL schema designed for SaaS-style tenants**
-- 🧪 Designed to be **provably safe against cross-tenant data leaks**
-- ☁️ Uses **Railway-hosted PostgreSQL** (public for local dev, private for prod)
-
----
-
-## 🧩 Architecture Overview
-
-```
-Client (Postman / API consumer)
-        │
-        ▼
-┌───────────────────┐
-│ Express API       │
-│                   │
-│  Auth Middleware  │  → verifies JWT
-│  Tenant Middleware│  → injects tenantId
-│                   │
-│  Services Layer   │  → tenant-scoped queries
-└─────────┬─────────┘
-          ▼
-   PostgreSQL (Railway)
-```
-
-**Tenant isolation is enforced centrally**, not scattered across business logic.
+* Multi-tenant architecture (SaaS-style)
+* Tenant-level data isolation
+* JWT-based authentication
+* Admin user per tenant
+* Transaction-safe tenant + user creation
+* Project management scoped to tenant
+* PostgreSQL with Railway deployment
+* Clean separation of routes, services, and config
 
 ---
 
-## 🗂️ Project Structure
+## 🧱 Tech Stack
 
-```
-tenant-aware-backend-api/
-├── src/
-│   ├── app.js              # Express app setup
-│   ├── server.js           # Entry point
-│   │
-│   ├── config/
-│   │   └── db.js           # PostgreSQL connection pool
-│   │
-│   ├── middleware/
-│   │   ├── auth.js         # JWT authentication
-│   │   └── tenant.js       # Tenant isolation
-│   │
-│   ├── routes/
-│   │   ├── auth.routes.js  # Register / Login
-│   │   └── project.routes.js
-│   │
-│   └── services/
-│       └── project.service.js
-│
-├── package.json
-└── README.md
-```
+* **Node.js**
+* **Express**
+* **PostgreSQL**
+* **pg (node-postgres)**
+* **JWT**
+* **bcrypt**
+* **Railway (cloud hosting)**
 
 ---
 
-## 🗄️ Database Schema
+## 📁 Project Structure
 
-**Core tables:**
-- `tenants` – represents an organization/account
-- `users` – users belong to a tenant
-- `projects` – tenant-owned resources
-- `audit_logs` – security & traceability events
+```
+src/
+ ├── config/
+ │    └── db.js
+ ├── middleware/
+ │    ├── auth.middleware.js
+ │    └── tenant.middleware.js
+ ├── routes/
+ │    ├── auth.routes.js
+ │    └── project.routes.js
+ ├── services/
+ │    ├── auth.service.js
+ │    └── project.service.js
+ ├── app.js
+ └── server.js
+```
 
-All tenant-owned tables include a `tenant_id` column.
+> **Note:** Structure is intentionally kept backend-focused and scalable.
 
 ---
 
-## 🔐 Authentication & Tenant Isolation
+## 🔐 Authentication Model
 
-### Authentication
-- Users authenticate via `/auth/login`
-- On success, a **JWT** is issued
+* Each **tenant** has at least one **ADMIN user**
+* JWT contains:
 
-JWT payload:
-```json
-{
-  "userId": "uuid",
-  "tenantId": "uuid",
-  "role": "ADMIN"
-}
-```
-
-### Tenant Isolation Strategy
-
-1. **Auth middleware** validates JWT
-2. **Tenant middleware** extracts `tenantId`
-3. All queries are written as:
-
-```sql
-SELECT * FROM projects WHERE tenant_id = $1;
-```
-
-This ensures **structural prevention of cross-tenant access**.
+  * `userId`
+  * `tenantId`
+  * `role`
+* Tenant ID is **never sent by the client**
+* All tenant scoping comes from the JWT
 
 ---
 
-## 🚀 Getting Started (Local Development)
+## 🗄️ Database Overview
 
-### 1️⃣ Clone Repository
-```bash
-git clone https://github.com/NeilSrivastava/tenant-aware-backend-api.git
-cd tenant-aware-backend-api
-```
+Core tables:
 
-### 2️⃣ Install Dependencies
-```bash
-npm install
-```
+* `tenants`
+* `users`
+* `projects`
 
-### 3️⃣ Environment Variables
-Create `.env` in the project root:
+Key rules:
+
+* Every project belongs to **one tenant**
+* Every user belongs to **one tenant**
+* `created_by` enforces auditability
+* Cross-tenant access is impossible at query level
+
+---
+
+## 🔌 Environment Variables
+
+Create a `.env` file:
 
 ```env
-DATABASE_URL=postgresql://<user>:<password>@<railway-public-host>:<port>/railway
-JWT_SECRET=your-secret-key
+PORT=3000
+DATABASE_URL=postgresql://user:password@host:port/dbname
+JWT_SECRET=your_secret_key
 ```
 
-> ℹ️ Use Railway **public TCP proxy** for local development.
+> Railway provides `DATABASE_URL` automatically in production.
 
 ---
 
-### 4️⃣ Start Server
+## ▶️ Running Locally
+
 ```bash
-nodemon src/server.js
+npm install
+npm run dev
 ```
 
 Server runs on:
+
 ```
 http://localhost:3000
 ```
 
 ---
 
-## 🧪 API Endpoints
+## 🧪 API Endpoints (Tested via Postman)
 
-### Register Tenant + Admin
-```
-POST /auth/register
-```
+### 1️⃣ Register Tenant + Admin
+
+**POST** `/auth/register`
+
 ```json
 {
   "tenantName": "Acme Corp",
   "email": "admin@acme.com",
-  "password": "password123"
+  "password": "Password123"
+}
+```
+
+* Creates tenant
+* Creates admin user
+* Wrapped in DB transaction
+
+---
+
+### 2️⃣ Login
+
+**POST** `/auth/login`
+
+```json
+{
+  "email": "admin@acme.com",
+  "password": "Password123"
+}
+```
+
+Response:
+
+```json
+{
+  "token": "<JWT_TOKEN>"
 }
 ```
 
 ---
 
-### Login
+### 3️⃣ Create Project
+
+**POST** `/projects`
+
+Headers:
+
 ```
-POST /auth/login
+Authorization: Bearer <JWT_TOKEN>
 ```
-Returns:
+
+Body:
+
 ```json
-{ "token": "<JWT>" }
+{
+  "name": "Internal Tool"
+}
 ```
 
+* Project automatically linked to tenant
+* `created_by` is taken from JWT user
+
 ---
 
-### Get Projects (Tenant-Protected)
+### 4️⃣ Get Projects (Tenant-Scoped)
+
+**GET** `/projects`
+
+Headers:
+
 ```
-GET /api/projects
-Authorization: Bearer <JWT>
+Authorization: Bearer <JWT_TOKEN>
 ```
 
-Returns **only projects belonging to the user’s tenant**.
+Response:
+
+```json
+[
+  {
+    "id": "uuid",
+    "name": "Internal Tool"
+  }
+]
+```
+
+✔ Returns only projects for the authenticated tenant
+✔ No tenant ID passed in request
 
 ---
 
-## 🔍 Design Decisions
+## 🔒 Security Guarantees
 
-- **Middleware-based tenant isolation** keeps business logic clean
-- **Single DB connection pool** for stability
-- **Transactions** used for tenant + admin creation
-- **UUIDs** for non-guessable identifiers
-
----
-
-## 🧠 What This Project Demonstrates
-
-- Real-world backend debugging (env loading, cloud DB connectivity)
-- SaaS-style tenant-aware data modeling
-- Secure auth & authorization patterns
-- Production-minded configuration practices
+* Tenant ID never comes from client input
+* JWT-based tenant scoping
+* Transaction-safe writes
+* PostgreSQL constraints enforce integrity
+* No cross-tenant data leakage
 
 ---
 
-## 🔮 Possible Extensions
+## ☁️ Deployment
 
-- PostgreSQL **Row-Level Security (RLS)**
-- Role-based access control (RBAC)
-- Audit log middleware
-- Rate limiting
-- Deployment of API to Railway
-
----
-
-## 📄 License
-
-MIT License
+* Hosted on **Railway**
+* PostgreSQL provisioned via Railway
+* Uses **public DB endpoint** for local dev
+* Private endpoints recommended for production
 
 ---
 
-Built to demonstrate **backend engineering fundamentals and architecture**, not UI polish.
+## 🛣️ Possible Next Enhancements
 
+* Role-based access (ADMIN vs USER)
+* Project membership table
+* Pagination & filtering
+* PostgreSQL Row-Level Security (RLS)
+* Refresh tokens
+* API versioning
+
+---
+
+## 📌 Purpose of This Project
+
+This repository demonstrates:
+
+* Real-world backend patterns
+* Multi-tenant system design
+* Secure API development
+* Cloud-ready Node.js architecture
+
+It is intentionally **backend-first** and **production-oriented**.
+
+---
